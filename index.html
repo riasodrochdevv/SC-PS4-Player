@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundCloud для PS4</title>
+<style>
+body{margin:0;background:#121212;color:#eee;font:22px Roboto,Arial,sans-serif}
+header{background:#ff5500;color:#000;padding:18px 32px;font-size:30px;box-shadow:0 4px 8px #000}
+main{max-width:900px;margin:0 auto;padding:16px}
+.card{background:#1e1e1e;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 6px #000}
+input{box-sizing:border-box;width:100%;font-size:24px;padding:14px;background:#2c2c2c;color:#fff;border:0;border-bottom:3px solid #ff5500;border-radius:8px 8px 0 0}
+button{font-size:22px;border:0;border-radius:28px;padding:14px 24px;margin:8px 8px 0 0;background:#333;color:#fff;cursor:pointer}
+button.main{background:#ff5500;color:#000}
+button:focus,input:focus{outline:4px solid #fff}
+#bar{height:8px;background:#444;border-radius:4px;margin:12px 0}
+#fill{height:8px;width:0;background:#ff5500;border-radius:4px}
+iframe{width:100%;height:300px;border:0}
+</style>
+</head>
+<body>
+<header>SoundCloud для PS4</header>
+<main>
+<div class="card">
+<input id="u" placeholder="артист/трек или ссылка на плейлист">
+<button class="main" onclick="go()">Открыть</button>
+<p id="msg">Введите ссылку SoundCloud.</p>
+</div>
+<div class="card" id="player" style="display:none">
+<div id="now"></div><div id="frame"></div>
+<div id="bar"><div id="fill"></div></div>
+<button onclick="w.prev()">Назад</button>
+<button class="main" id="pp" onclick="w.toggle()">Играть</button>
+<button onclick="w.next()">Дальше</button>
+<button onclick="seek(-15000)">−15 с</button>
+<button onclick="seek(15000)">+15 с</button>
+<button onclick="vol(-10)">Тише</button>
+<button onclick="vol(10)">Громче</button>
+</div>
+<div class="card"><div>Недавнее</div><div id="list"></div></div>
+</main>
+<script src="https://w.soundcloud.com/player/api.js"></script>
+<script>
+var w=null,v=80,cur='',saved=[];
+try{saved=JSON.parse(localStorage.getItem('sc'))||[]}catch(e){}
+function $(i){return document.getElementById(i)}
+function say(t){$('msg').textContent=t}
+function norm(s){
+  s=s.trim().split('?')[0].replace(/^(https?:\/\/)?(www\.|m\.)?soundcloud\.com\//i,'').replace(/^\/|\/$/g,'');
+  return /^[\w-]+(\/[\w-]+)*$/.test(s)?'https://soundcloud.com/'+s:'';
+}
+function go(url){
+  url=url||norm($('u').value);
+  if(!url){say('Нужна ссылка вида soundcloud.com/артист/трек. Короткие on.soundcloud.com не подойдут.');return}
+  if(!window.SC){say('Плеер SoundCloud не загрузился: проверьте, открывается ли soundcloud.com.');return}
+  cur=url;say('Загружаю…');$('player').style.display='block';
+  if(w){w.load(url,{auto_play:true,callback:ready});return}
+  var f=document.createElement('iframe');
+  f.allow='autoplay';
+  f.src='https://w.soundcloud.com/player/?auto_play=true&url='+encodeURIComponent(url);
+  $('frame').appendChild(f);
+  w=SC.Widget(f);
+  var E=SC.Widget.Events;
+  w.bind(E.READY,ready);
+  w.bind(E.PLAY,function(){$('pp').textContent='Пауза';info()});
+  w.bind(E.PAUSE,function(){$('pp').textContent='Играть'});
+  w.bind(E.PLAY_PROGRESS,function(e){$('fill').style.width=e.relativePosition*100+'%'});
+  w.bind(E.ERROR,function(){say('Этот трек не воспроизводится. Откройте другой.')});
+}
+function ready(){
+  say('Готово. Если звука нет, нажмите «Играть».');w.setVolume(v);info();
+  saved=[cur].concat(saved.filter(function(x){return x!==cur})).slice(0,10);
+  try{localStorage.setItem('sc',JSON.stringify(saved))}catch(e){}
+  draw();
+}
+function info(){w.getCurrentSound(function(s){if(s)$('now').textContent=s.title+' / '+(s.user?s.user.username:'')})}
+function seek(d){w.getPosition(function(p){w.seekTo(Math.max(0,p+d))})}
+function vol(d){v=Math.max(0,Math.min(100,v+d));w.setVolume(v);say('Громкость '+v+'%')}
+function draw(){
+  var l=$('list');l.textContent=saved.length?'':'Открытые треки появятся здесь.';
+  saved.forEach(function(u){
+    var b=document.createElement('button');
+    b.textContent=u.replace('https://soundcloud.com/','');
+    b.onclick=function(){go(u)};
+    l.appendChild(b);
+  });
+}
+$('u').onkeydown=function(e){if(e.keyCode===13)go()};
+draw();
+</script>
+</body>
+</html>
