@@ -3,90 +3,142 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SoundCloud для PS4</title>
+<title>Медиатека PS4</title>
 <style>
-body{margin:0;background:#121212;color:#eee;font:22px Roboto,Arial,sans-serif}
-header{background:#ff5500;color:#000;padding:18px 32px;font-size:30px;box-shadow:0 4px 8px #000}
+:root{--bg:#141218;--card:#211f26;--pri:#d0bcff;--on:#381e72;--sec:#4a4458;--text:#e6e0e9}
+.orange{--bg:#1a110e;--card:#2a1d18;--pri:#ffb59a;--on:#5b1a00;--sec:#5d4035}
+.amoled{--bg:#000;--card:#111;--sec:#2b2930}
+html{background:#000}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:20px Roboto,Arial,sans-serif;padding-bottom:280px}
 main{max-width:900px;margin:0 auto;padding:16px}
-.card{background:#1e1e1e;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 6px #000}
-input{box-sizing:border-box;width:100%;font-size:24px;padding:14px;background:#2c2c2c;color:#fff;border:0;border-bottom:3px solid #ff5500;border-radius:8px 8px 0 0}
-button{font-size:22px;border:0;border-radius:28px;padding:14px 24px;margin:8px 8px 0 0;background:#333;color:#fff;cursor:pointer}
-button.main{background:#ff5500;color:#000}
-button:focus,input:focus{outline:4px solid #fff}
-#bar{height:8px;background:#444;border-radius:4px;margin:12px 0}
-#fill{height:8px;width:0;background:#ff5500;border-radius:4px}
-iframe{width:100%;height:300px;border:0}
+h1{font-size:40px;margin:8px 0 16px}
+input{box-sizing:border-box;width:100%;font:inherit;padding:18px 28px;border:0;border-radius:40px;background:var(--card);color:var(--text)}
+button{font:inherit;border:0;border-radius:40px;padding:12px 24px;margin:8px 8px 0 0;background:var(--sec);color:var(--text);cursor:pointer}
+button.on{background:var(--pri);color:var(--on);border-radius:16px}
+button:focus,input:focus{outline:4px solid var(--pri)}
+.row{display:flex;align-items:center;background:var(--card);border-radius:24px;margin-top:8px;padding:8px 12px}
+.row button{margin:0;background:none}
+.row .t{flex:1;text-align:left;overflow:hidden}
+.row img{width:56px;height:56px;border-radius:16px;vertical-align:middle;margin-right:16px}
+footer{position:fixed;left:8px;right:8px;bottom:8px;background:var(--card);border-radius:32px;padding:12px;text-align:center;box-shadow:0 4px 16px #000}
+iframe{width:100%;height:120px;border:0}
+.hide{display:none}
 </style>
 </head>
 <body>
-<header>SoundCloud для PS4</header>
 <main>
-<div class="card">
-<input id="u" placeholder="артист/трек или ссылка на плейлист">
-<button class="main" onclick="go()">Открыть</button>
-<p id="msg">Введите ссылку SoundCloud.</p>
+<h1 id="title"></h1>
+<button id="n-s" onclick="tab('s')">Поиск</button>
+<button id="n-f" onclick="tab('f')">Избранное</button>
+<button id="n-c" onclick="tab('c')">Настройки</button>
+<p><input id="q" placeholder="Трек, артист или ссылка SoundCloud"></p>
+<div id="set" class="hide">
+<p>Адрес воркера</p>
+<input id="api" placeholder="имя.аккаунт.workers.dev">
+<button class="on" onclick="saveApi()">Сохранить и проверить</button>
+<p>Тема</p>
+<button onclick="theme('')">Фиолетовая</button>
+<button onclick="theme('orange')">Оранжевая</button>
+<button onclick="theme('amoled')">AMOLED</button>
 </div>
-<div class="card" id="player" style="display:none">
-<div id="now"></div><div id="frame"></div>
-<div id="bar"><div id="fill"></div></div>
-<button onclick="w.prev()">Назад</button>
-<button class="main" id="pp" onclick="w.toggle()">Играть</button>
-<button onclick="w.next()">Дальше</button>
-<button onclick="seek(-15000)">−15 с</button>
-<button onclick="seek(15000)">+15 с</button>
-<button onclick="vol(-10)">Тише</button>
-<button onclick="vol(10)">Громче</button>
-</div>
-<div class="card"><div>Недавнее</div><div id="list"></div></div>
+<p id="msg"></p>
+<div id="list"></div>
 </main>
+<footer id="bar" class="hide">
+<div id="frame"></div>
+<button id="sh" onclick="flag('sh')">Вперемешку</button>
+<button onclick="step(-1)">Назад</button>
+<button class="on" id="pp" onclick="w.toggle()">Играть</button>
+<button onclick="step(1)">Дальше</button>
+<button id="rp" onclick="flag('rp')">Повтор</button>
+<button id="h" onclick="fav(queue[pos])">♡</button>
+</footer>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 <script>
-var w=null,v=80,cur='',saved=[];
-try{saved=JSON.parse(localStorage.getItem('sc'))||[]}catch(e){}
 function $(i){return document.getElementById(i)}
 function say(t){$('msg').textContent=t}
-function norm(s){
-  s=s.trim().split('?')[0].replace(/^(https?:\/\/)?(www\.|m\.)?soundcloud\.com\//i,'').replace(/^\/|\/$/g,'');
-  return /^[\w-]+(\/[\w-]+)*$/.test(s)?'https://soundcloud.com/'+s:'';
+function get(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v===null?d:v}catch(e){return d}}
+function put(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){say('Не удалось сохранить: браузер запрещает хранение.')}}
+var api=get('api',''),favs=get('favs',[]),found=[],queue=[],pos=0,view='s',w,on={sh:false,rp:false};
+function idx(t){for(var i=0;i<favs.length;i++)if(favs[i].url===t.url)return i;return -1}
+function mark(t){return idx(t)<0?'♡':'♥'}
+function heart(){if(queue[pos])$('h').textContent=mark(queue[pos])}
+function fav(t){var i=idx(t);if(i<0)favs.unshift(t);else favs.splice(i,1);put('favs',favs);heart();draw()}
+function theme(t){document.body.className=t;put('theme',t)}
+function tab(v){
+  view=v;
+  ['s','f','c'].forEach(function(x){$('n-'+x).className=x===v?'on':''});
+  $('title').textContent={s:'Поиск',f:'Избранное',c:'Настройки'}[v];
+  $('q').className=v==='s'?'':'hide';
+  $('set').className=v==='c'?'':'hide';
+  say('');draw();
 }
-function go(url){
-  url=url||norm($('u').value);
-  if(!url){say('Нужна ссылка вида soundcloud.com/артист/трек. Короткие on.soundcloud.com не подойдут.');return}
-  if(!window.SC){say('Плеер SoundCloud не загрузился: проверьте, открывается ли soundcloud.com.');return}
-  cur=url;say('Загружаю…');$('player').style.display='block';
-  if(w){w.load(url,{auto_play:true,callback:ready});return}
-  var f=document.createElement('iframe');
-  f.allow='autoplay';
-  f.src='https://w.soundcloud.com/player/?auto_play=true&url='+encodeURIComponent(url);
-  $('frame').appendChild(f);
-  w=SC.Widget(f);
-  var E=SC.Widget.Events;
-  w.bind(E.READY,ready);
-  w.bind(E.PLAY,function(){$('pp').textContent='Пауза';info()});
-  w.bind(E.PAUSE,function(){$('pp').textContent='Играть'});
-  w.bind(E.PLAY_PROGRESS,function(e){$('fill').style.width=e.relativePosition*100+'%'});
-  w.bind(E.ERROR,function(){say('Этот трек не воспроизводится. Откройте другой.')});
-}
-function ready(){
-  say('Готово. Если звука нет, нажмите «Играть».');w.setVolume(v);info();
-  saved=[cur].concat(saved.filter(function(x){return x!==cur})).slice(0,10);
-  try{localStorage.setItem('sc',JSON.stringify(saved))}catch(e){}
-  draw();
-}
-function info(){w.getCurrentSound(function(s){if(s)$('now').textContent=s.title+' / '+(s.user?s.user.username:'')})}
-function seek(d){w.getPosition(function(p){w.seekTo(Math.max(0,p+d))})}
-function vol(d){v=Math.max(0,Math.min(100,v+d));w.setVolume(v);say('Громкость '+v+'%')}
 function draw(){
-  var l=$('list');l.textContent=saved.length?'':'Открытые треки появятся здесь.';
-  saved.forEach(function(u){
-    var b=document.createElement('button');
-    b.textContent=u.replace('https://soundcloud.com/','');
-    b.onclick=function(){go(u)};
-    l.appendChild(b);
+  var l=$('list'),a=view==='f'?favs.slice():view==='s'?found:[];
+  l.innerHTML='';
+  if(view==='f'&&!a.length)l.textContent='Нажмите ♡ у трека, и он появится здесь.';
+  a.forEach(function(t,i){
+    var r=document.createElement('div');r.className='row';
+    var p=document.createElement('button');p.className='t';
+    if(t.art){var m=document.createElement('img');m.src=t.art;p.appendChild(m)}
+    p.appendChild(document.createTextNode(t.title+(t.by?' / '+t.by:'')));
+    p.onclick=function(){queue=a.slice();pos=i;play()};
+    var h=document.createElement('button');h.textContent=mark(t);h.onclick=function(){fav(t)};
+    r.appendChild(p);r.appendChild(h);l.appendChild(r);
   });
 }
-$('u').onkeydown=function(e){if(e.keyCode===13)go()};
-draw();
+function request(path,ok){
+  var x=new XMLHttpRequest();
+  x.onload=function(){
+    var d;try{d=JSON.parse(x.responseText)}catch(e){}
+    if(!d||!d.forEach){say('Ошибка: '+(d&&d.error||'это не тот воркер. Нужен код из worker.js.'));return}
+    ok(d);
+  };
+  x.onerror=function(){say('Воркер недоступен. Проверьте адрес.')};
+  try{x.open('GET',api+path);x.send()}catch(e){say('Неверный адрес воркера.')}
+}
+function saveApi(){
+  var v=$('api').value.trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
+  if(!v){say('Введите адрес воркера.');return}
+  api='https://'+v;put('api',api);say('Проверяю…');
+  request('/?type=search&q=test',function(){say('Воркер работает, адрес сохранён.')});
+}
+function search(){
+  var v=$('q').value.trim();if(!v)return;
+  if(v.indexOf('soundcloud.com/')>=0){
+    var path=v.split('soundcloud.com/')[1].split('?')[0];
+    found=[{url:'https://soundcloud.com/'+path,title:path,by:''}];say('');draw();return;
+  }
+  if(!api){say('Сначала укажите адрес воркера в настройках.');return}
+  say('Ищу…');
+  request('/?type=search&q='+encodeURIComponent(v),function(d){found=d;say(d.length?'':'Ничего не найдено.');draw()});
+}
+function isSet(){return queue[pos].url.indexOf('/sets/')>0}
+function play(){
+  var url=queue[pos].url;
+  if(!window.SC){say('Плеер SoundCloud не загрузился.');return}
+  $('bar').className='';heart();
+  if(w){w.load(url,{auto_play:true});return}
+  var f=document.createElement('iframe');f.allow='autoplay';
+  f.src='https://w.soundcloud.com/player/?auto_play=true&url='+encodeURIComponent(url);
+  $('frame').appendChild(f);w=SC.Widget(f);
+  var E=SC.Widget.Events;
+  w.bind(E.PLAY,function(){$('pp').textContent='Пауза'});
+  w.bind(E.PAUSE,function(){$('pp').textContent='Играть'});
+  w.bind(E.FINISH,function(){if(on.rp){w.seekTo(0);w.play()}else if(!isSet())step(1)});
+}
+function step(d){
+  if(isSet()){if(d>0)w.next();else w.prev();return}
+  var len=queue.length;
+  var n=on.sh&&d>0&&len>1?(pos+1+Math.floor(Math.random()*(len-1)))%len:pos+d;
+  if(queue[n]){pos=n;play()}
+}
+function flag(k){on[k]=!on[k];$(k).className=on[k]?'on':''}
+$('q').onkeydown=function(e){if(e.keyCode===13)search()};
+$('api').onkeydown=function(e){if(e.keyCode===13)saveApi()};
+$('api').value=api.replace('https://','');
+theme(get('theme',''));
+tab(api?'s':'c');
 </script>
 </body>
 </html>
