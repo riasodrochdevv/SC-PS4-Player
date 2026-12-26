@@ -1,0 +1,16 @@
+name: build-pkg
+on: [push, workflow_dispatch]
+jobs:
+  pkg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          docker run --rm --user root -e URL="$URL" -v "$PWD":/w openorbisofficial/toolchain:latest bash /w/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soundcloud-pkg
+          path: "*.pkg"
+          if-no-files-found: error
+          
